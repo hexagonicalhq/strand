@@ -1,0 +1,19 @@
+# build
+cmake-build-*/
+build/
+out/
+deps/
+compile_commands.json
+*.o
+*.so
+*.a
+
+# editor
+.idea/
+.vscode/
+.cache/
+
+# generated protocol files (see Step 4)
+*-protocol.c
+*-protocol.h
+*-client-protocol.h

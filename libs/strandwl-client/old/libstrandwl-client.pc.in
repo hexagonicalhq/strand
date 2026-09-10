@@ -1,0 +1,10 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+exec_prefix=${prefix}
+libdir=${prefix}/lib64
+includedir=${prefix}/include
+
+Name: libstrandwl_client
+Description: Wayland client library for Strand
+Version: 1.0.0
+Cflags: -I${includedir}
+Libs: -L${libdir} -lstrandwl_client
