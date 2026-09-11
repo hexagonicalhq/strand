@@ -2,73 +2,12 @@
 // Created by jkoch on 8/1/26.
 //
 
+#include "strandui.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdbool.h>
-#include <stdint.h>
-#include <cairo.h>
 
-enum LayoutMode {
-    LAYOUT_OPTION_COL,
-    LAYOUT_OPTION_ROW,
-    LAYOUT_OPTION_HIDDEN
-};
 
-struct Color { uint8_t r, g, b, a; };
 
-enum SizingType {
-    FIXED,
-    SHRINK,
-    FILL
-};
-
-struct Gap {
-    int top;
-    int bottom;
-    int left;
-    int right;
-};
-
-struct Element {
-    float x, y, w, h;
-    struct Element *parent;
-
-    enum LayoutMode layout;
-
-    enum SizingType width_type;
-    enum SizingType height_type;
-
-    struct Gap padding, margin;
-
-    struct Element **children;
-    int children_count;
-    int children_size;
-
-    bool needs_sizing;
-    bool needs_fill_sizing;
-    bool needs_layout;
-    bool needs_render;
-
-    struct {
-        struct Color background_color;
-        struct Color text_color;
-        struct Color text_background_color;
-        int border_radius;
-        float border_width;
-        struct Color border_color;
-    } style;
-};
-
-struct Text {
-    struct Element *element;
-    char *text;
-
-};
-
-struct Button {
-    struct Element *element;
-    char *label;
-};
 
 void destroy_element(struct Element *e) {
 
@@ -116,6 +55,30 @@ int add_child(struct Element *e, struct Element *child) {
     }
 }*/
 
+static void measure_text(struct Text *t, PangoContext *ctx) {
+    if (!t) {
+        return;
+    }
+    struct Element *e = t->element;
+
+    if (!t->layout) {
+        t->layout = pango_layout_new(ctx);
+        pango_layout_set_text(t->layout, t->text, -1);
+
+        PangoFontDescription *fd = pango_font_description_from_string(e->style.font_string);
+        pango_font_description_set_absolute_size(fd, e->style.font_size*PANGO_SCALE);
+        pango_layout_set_font_description(t->layout, fd);
+        pango_font_description_free(fd);
+    }
+
+    PangoRectangle logical;
+    pango_layout_get_pixel_extents(t->layout, NULL, &logical);
+
+    e->w = logical.width + e->padding.left + e->padding.right;
+    e->h = logical.height + e->padding.top + e->padding.bottom;
+
+}
+
 
 struct Element * create_element(float x, float y, int width, int height, enum SizingType width_mode, enum SizingType height_mode, enum LayoutMode layout_mode, struct Gap padding, struct Gap margin) {
     struct Element *e = malloc(sizeof(struct Element));
@@ -139,6 +102,7 @@ struct Element * create_element(float x, float y, int width, int height, enum Si
     e->margin = margin;
     e->children = NULL;
     e->children_count = 0;
+    e->type = ElementType_GENERIC;
 
     e->needs_sizing = true;
     e->needs_layout = true;
@@ -149,6 +113,17 @@ struct Element * create_element(float x, float y, int width, int height, enum Si
     return e;
 }
 
+struct Text * create_text(char *text, PangoContext *ctx) {
+    struct Element *e = create_element(0,0,0,0, SHRINK, SHRINK, LAYOUT_OPTION_COL, (struct Gap){0,0,0,0},(struct Gap){0,0,0,0});
+    struct Text *t = malloc(sizeof(struct Text));
+    t->element = e;
+    t->element->type = ElementType_TEXT;
+    t->element->toplevel_element = t;
+    t->text = text;
+    t->element->style.font_size = 16;
+    t->element->style.font_string = "monospace";
+    return t;
+}
 
 int calculate_size(struct Element *e) {
 
@@ -174,6 +149,11 @@ int calculate_size(struct Element *e) {
     if (e->width_type == FIXED && e->w) {
         e->needs_sizing = false;
     } else if (e->width_type == SHRINK) {
+        switch (e->type) {
+            case ElementType_TEXT: {
+
+            }
+        }
         e->w = children_width+(e->padding.left + e->padding.right);
         e->needs_sizing = false;
     } else if (e->width_type == FILL) {
@@ -287,9 +267,19 @@ int calculate_layout(struct Element *e, struct Element *parent) {
         struct Element *child = e->children[i];
 
         if (e->layout == LAYOUT_OPTION_ROW) {
-            e->
+            child->x = origin_x + child->margin.left;
+            child->y = origin_y + child->margin.top;
+            origin_x += child->w + child->margin.left + child->margin.right;
+        } else if (e->layout == LAYOUT_OPTION_COL) {
+            child->x = origin_x + child->margin.left;
+            child->y = origin_y + child->margin.top;
+            origin_y += child->h + child->margin.top + child->margin.bottom;
         }
+
+        calculate_layout(child, e);
     }
+
+
     return 1;
 }
 
@@ -298,6 +288,14 @@ int render_elements(cairo_t *cr, struct Element *e, struct Element *parent) {
         return 0;
     }
 
+    struct Color c = e->style.background_color;
+    cairo_set_source_rgba(cr, c.r / 255.0, c.g / 255.0, c.b / 255.0, c.a / 255.0);
+    cairo_rectangle(cr, e->x, e->y, e->w, e->h);
+    cairo_fill(cr);
 
-
+    for (int i=0; i<e->children_count; i++) {
+        struct Element *child = e->children[i];
+        render_elements(cr, child, e);
+    }
+    return 1;
 }
