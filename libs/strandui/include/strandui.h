@@ -17,6 +17,12 @@ enum LayoutMode {
     LAYOUT_OPTION_HIDDEN
 };
 
+enum ImageFillMode {
+    IMAGE_FILL_STRETCH
+    IMAGE_FILL_TILE
+    IMAGE_FILL_PRESERVEASPECT
+};
+
 struct Color { uint8_t r, g, b, a; };
 
 enum SizingType { FIXED, SHRINK, FILL };
@@ -51,6 +57,9 @@ struct Element {
         int font_size;
     } style;
     void *toplevel_element;
+
+    // handlers
+    void (*on_click)(int *mouse_x, int *mouse_y)
 };
 
 struct Text {
@@ -58,6 +67,18 @@ struct Text {
     char *text;
     PangoLayout *layout;
 };
+
+struct Image {
+    struct Element *element;
+    char *alt;
+    char *spritesheet; // sprite sheet ID
+    int sprite_x, sprite_y, sprite_w, sprite_h;
+    enum ImageFillMode *fillmode;
+}
+
+struct Button {
+    struct Element *element;
+}
 
 struct Element *create_element(float x, float y, int width, int height,
                                enum SizingType width_mode, enum SizingType height_mode,
