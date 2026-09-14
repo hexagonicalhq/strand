@@ -5,7 +5,7 @@
 #include "strandui.h"
 #include <stdio.h>
 #include <stdlib.h>
-
+#include <math.h>
 
 
 
@@ -290,8 +290,28 @@ int render_elements(cairo_t *cr, struct Element *e, struct Element *parent) {
 
     struct Color c = e->style.background_color;
     cairo_set_source_rgba(cr, c.r / 255.0, c.g / 255.0, c.b / 255.0, c.a / 255.0);
-    cairo_rectangle(cr, e->x, e->y, e->w, e->h);
+    cairo_set_line_width(cr, e->style.border_width)
+
+
+    if (e->style.border_radius) {
+        cairo_new_sub_path(cr);
+        cairo_arc(e->x+e->style.border_radius, e->y+e->style.border_radius, e->style.border_radius, PI, 3*PI/2)
+        cairo_arc(e->x + e->w - e->style.border_radius, e->y+e->style.border_radius, e->style.border_radius, 3*PI/2, 2*PI)
+        cairo_arc(e->x + e->w - e->style.border_radius, e->y + e->w - e->style.border_radius, e->style.border_radius, 0, PI/2)
+        cairo_arc(e->x + e->style.border_radius, e->y + e->w - e->style.border_radius, e->style.border_radius, PI/2, 3*PI/2)
+        cairo_close_path(cr);
+
+    } else {
+        cairo_rectangle(cr, e->x, e->y, e->w, e->h);
+    }
+    
     cairo_fill(cr);
+
+    c = e->style.border_color
+
+    cairo_set_source_rgba(cr, c.r / 255.0, c.g / 255.0, c.b / 255.0, c.a / 255.0);
+
+    cairo_stroke(cr);
 
     for (int i=0; i<e->children_count; i++) {
         struct Element *child = e->children[i];
