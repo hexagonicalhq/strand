@@ -101,13 +101,10 @@ void draw(struct strandwl_buffer *buffer, int width, int height) {
     cairo_surface_destroy(surface);
 }
 
-static const struct strandwl_foreign_toplevel_manager_listener ftm_listener = {
-
-};
 
 static const struct strandwl_listener listener = {
     .draw = draw,
-    .new_foreign_toplevel = {}
+    .new_foreign_toplevel =
 };
 
 int main(void) {

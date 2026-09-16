@@ -52,6 +52,9 @@ struct strandwl_display {
     bool has_format;
     struct strandwl_window *window;
 
+    bool ftm_available;
+    uint32_t ftm_id;
+
     struct zwlr_foreign_toplevel_manager_v1 *foreign_toplevel_manager;
 };
 struct strandwl_buffer {
@@ -64,21 +67,15 @@ struct strandwl_buffer {
     struct wl_list buffer_link; /** window::buffer_list */
 };
 
-struct strandwl_foreign_toplevel;
-
-struct strandwl_foreign_toplevel_manager_listener {
-    void (*on_title_change)(void *data, struct strandwl_foreign_toplevel *sft, char *new_title);
-    void (*on_app_id_change)(void *data, struct strandwl_foreign_toplevel *sft, char *new_id);
-    void (*on_done)(void *data, struct strandwl_foreign_toplevel *sft);
-    void (*on_closed)(void *data, struct strandwl_foreign_toplevel *sft);
-};
 
 struct strandwl_foreign_toplevel {
     struct strandwl_window *window; // Link back to window to access user callbacks!
     char *title;
     char *app_id;
     struct zwlr_foreign_toplevel_handle_v1 *handle;
+    struct zwlr_foreign_toplevel_handle_v1_listener *handle_listener;
     bool closed;
+    void *data;
 };
 
 struct strandwl_listener {
@@ -261,10 +258,7 @@ void strandwl_register_listener(void *data, const struct strandwl_listener *list
     window->listener = listener;
 }
 
-void strandwl_register_ftm_listener(struct strandwl_listener *listener, struct strandwl_foreign_toplevel_manager_listener *ftm_listener, void *data) {
-    listener->new_foreign_toplevel = strandwl_ftm_callback{data, ftm_listener->new_toplevel};
-}
-}
+
 
 static void shm_format(void *data, struct wl_shm *wl_shm, uint32_t format) {
     struct strandwl_display *d = data;
@@ -408,26 +402,36 @@ static const struct zwlr_layer_surface_v1_listener zwlr_layer_surface_v1_listene
 
 static void foreign_handle_title(void *data, struct zwlr_foreign_toplevel_handle_v1 *handle, const char *title) {
     struct strandwl_foreign_toplevel *sft = data;
-    sft->title = title;
+    free(sft->title);
+    sft->title = strdup(title);
 
-    sft->listener->on_title_change(sft->data, sft, title);
+    if (sft->window->listener->on_title_change) {
+        sft->window->listener->on_title_change(sft->data, sft, title);
+    }
+
 }
 
 static void foreign_handle_appid(void *data, struct zwlr_foreign_toplevel_handle_v1 *handle, const char *app_id) {
     struct strandwl_foreign_toplevel *sft = data;
-    sft->app_id = app_id;
-
-    sft->listener->on_app_id_change(sft->data, sft, app_id);
+    free(sft->app_id);
+    sft->app_id = strdup(app_id);
+    if (sft->window->listener->on_app_id_change) {
+        sft->window->listener->on_app_id_change(sft->data, sft, app_id);
+    }
 }
 
 static void foreign_handle_done(void *data, struct zwlr_foreign_toplevel_handle_v1 *handle) {
     struct strandwl_foreign_toplevel *sft = data;
-    sft->listener->on_done(sft->data, sft);
+    if (sft->window->listener->on_toplevel_done) {
+        sft->window->listener->on_toplevel_done(sft->data, sft);
+    }
 }
 
 static void foreign_handle_closed(void *data, struct zwlr_foreign_toplevel_handle_v1 *handle) {
     struct strandwl_foreign_toplevel *sft = data;
-    sft->listener->on_closed(sft->data, sft);
+    if (sft->window->listener->on_toplevel_closed) {
+        sft->window->listener->on_toplevel_closed(sft->data, sft);
+    }
 }
 
 static const struct zwlr_foreign_toplevel_handle_v1_listener zwlr_foreign_toplevel_handle_v1_listener = {
@@ -442,11 +446,12 @@ static void foreign_toplevel_handle_toplevel(void *data,
         struct zwlr_foreign_toplevel_handle_v1 *toplevel) {
     struct strandwl_display *d = data;
 
-    if (d->window->listener->new_foreign_toplevel) {
+    if (d->window->listener->on_new_toplevel) {
         struct strandwl_foreign_toplevel *sft = calloc(1, sizeof(struct strandwl_foreign_toplevel));
-        sft->manager = manager;
         sft->handle = toplevel;
         sft->handle_listener = &zwlr_foreign_toplevel_handle_v1_listener;
+        sft->window = d->window;
+        sft->data = d->window;
         zwlr_foreign_toplevel_handle_v1_add_listener(toplevel, sft->handle_listener, sft);
     }
 
@@ -475,8 +480,9 @@ static void registry_handle_global(void *data, struct wl_registry *registry, uin
     } else if (strcmp(interface, zwlr_layer_shell_v1_interface.name) == 0) {
         d->layer_shell = wl_registry_bind(registry, id, &zwlr_layer_shell_v1_interface, 1);
     } else if (strcmp(interface, zwlr_foreign_toplevel_manager_v1_interface.name) == 0) {
-        d->foreign_toplevel_manager = wl_registry_bind(registry, id, &zwlr_foreign_toplevel_manager_v1_interface, 1);
-        zwlr_foreign_toplevel_manager_v1_add_listener(d->foreign_toplevel_manager, &zwlr_foreign_toplevel_manager_v1_listener, data);
+        d->ftm_available = true;
+        d->ftm_id = id;
+
     }
 }
 
@@ -625,6 +631,7 @@ struct strandwl_display * strandwl_create_display(const struct format *format, b
         exit(1);
     }
 
+
     return display;
 }
 
@@ -640,6 +647,12 @@ void strandwl_run_window(struct strandwl_window *window, struct strandwl_display
 
 
     display->window = window;
+
+
+    if (display->ftm_available && window->listener && window->listener->on_new_toplevel) {
+        display->foreign_toplevel_manager = wl_registry_bind(display->registry, display->ftm_id, &zwlr_foreign_toplevel_manager_v1_interface, 1);
+        zwlr_foreign_toplevel_manager_v1_add_listener(display->foreign_toplevel_manager, &zwlr_foreign_toplevel_manager_v1_listener, display);
+    }
 
     //wl_surface_damage(window->)
 

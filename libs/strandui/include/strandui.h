@@ -18,8 +18,8 @@ enum LayoutMode {
 };
 
 enum ImageFillMode {
-    IMAGE_FILL_STRETCH
-    IMAGE_FILL_TILE
+    IMAGE_FILL_STRETCH,
+    IMAGE_FILL_TILE,
     IMAGE_FILL_PRESERVEASPECT
 };
 
@@ -35,6 +35,12 @@ enum ElementType {
 };
 
 struct Gap { int top, bottom, left, right; };
+
+struct StrandUI {
+    PangoContext *pango;
+    float scale;
+    struct Element *root;
+};
 
 struct Element {
     enum ElementType type;
@@ -74,11 +80,11 @@ struct Image {
     char *spritesheet; // sprite sheet ID
     int sprite_x, sprite_y, sprite_w, sprite_h;
     enum ImageFillMode *fillmode;
-}
+};
 
 struct Button {
     struct Element *element;
-}
+};
 
 struct Element *create_element(float x, float y, int width, int height,
                                enum SizingType width_mode, enum SizingType height_mode,

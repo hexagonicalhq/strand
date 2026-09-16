@@ -37,7 +37,7 @@
 
 #include "../../../../../var/home/jkoch/Code/CLionProjects/StrandOS/wlroots/include/wlr/types/wlr_layer_shell_v1.h"
 
-/* For brevity's sake, struct members are annotated where they are used. */
+
 enum tinywl_cursor_mode {
 	TINYWL_CURSOR_PASSTHROUGH,
 	TINYWL_CURSOR_MOVE,

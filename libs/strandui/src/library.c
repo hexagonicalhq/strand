@@ -144,33 +144,34 @@ int calculate_size(struct Element *e) {
         children_height += (child->h + child->margin.top+child->margin.bottom);
     }
 
+    switch (e->type) {
+        case ElementType_TEXT: {
+            struct Text *t = e->toplevel_element;
+            measure_text(t,);
+        } case ElementType_GENERIC: {
+            if (e->width_type == FIXED && e->w) {
+                e->needs_sizing = false;
+            } else if (e->width_type == SHRINK) {
 
+                e->w = children_width+(e->padding.left + e->padding.right);
+                e->needs_sizing = false;
+            } else if (e->width_type == FILL) {
+                e->w = 0;
+                e->needs_fill_sizing = true;
+                e->needs_sizing = false;
+            }
 
-    if (e->width_type == FIXED && e->w) {
-        e->needs_sizing = false;
-    } else if (e->width_type == SHRINK) {
-        switch (e->type) {
-            case ElementType_TEXT: {
-
+            if (e->height_type == FIXED && e->h) {
+                e->needs_sizing = false;
+            } else if (e->height_type == SHRINK) {
+                e->h = children_height+(e->padding.top + e->padding.bottom);
+                e->needs_sizing = false;
+            } else if (e->height_type == FILL) {
+                e->h = 0;
+                e->needs_fill_sizing = true;
+                e->needs_sizing = false;
             }
         }
-        e->w = children_width+(e->padding.left + e->padding.right);
-        e->needs_sizing = false;
-    } else if (e->width_type == FILL) {
-        e->w = 0;
-        e->needs_fill_sizing = true;
-        e->needs_sizing = false;
-    }
-
-    if (e->height_type == FIXED && e->h) {
-        e->needs_sizing = false;
-    } else if (e->height_type == SHRINK) {
-        e->h = children_height+(e->padding.top + e->padding.bottom);
-        e->needs_sizing = false;
-    } else if (e->height_type == FILL) {
-        e->h = 0;
-        e->needs_fill_sizing = true;
-        e->needs_sizing = false;
     }
 
     /*reassign_buffer(e);*/
@@ -290,15 +291,15 @@ int render_elements(cairo_t *cr, struct Element *e, struct Element *parent) {
 
     struct Color c = e->style.background_color;
     cairo_set_source_rgba(cr, c.r / 255.0, c.g / 255.0, c.b / 255.0, c.a / 255.0);
-    cairo_set_line_width(cr, e->style.border_width)
+    cairo_set_line_width(cr, e->style.border_width);
 
 
     if (e->style.border_radius) {
         cairo_new_sub_path(cr);
-        cairo_arc(e->x+e->style.border_radius, e->y+e->style.border_radius, e->style.border_radius, PI, 3*PI/2)
-        cairo_arc(e->x + e->w - e->style.border_radius, e->y+e->style.border_radius, e->style.border_radius, 3*PI/2, 2*PI)
-        cairo_arc(e->x + e->w - e->style.border_radius, e->y + e->w - e->style.border_radius, e->style.border_radius, 0, PI/2)
-        cairo_arc(e->x + e->style.border_radius, e->y + e->w - e->style.border_radius, e->style.border_radius, PI/2, 3*PI/2)
+        cairo_arc(cr, e->x+e->style.border_radius, e->y+e->style.border_radius, e->style.border_radius, M_PI, 3*M_PI/2);
+        cairo_arc(cr, e->x + e->w - e->style.border_radius, e->y+e->style.border_radius, e->style.border_radius, 3*M_PI/2, 2*M_PI);
+        cairo_arc(cr, e->x + e->w - e->style.border_radius, e->y + e->w - e->style.border_radius, e->style.border_radius, 0, M_PI/2);
+        cairo_arc(cr, e->x + e->style.border_radius, e->y + e->w - e->style.border_radius, e->style.border_radius, M_PI/2, 3*M_PI/2);
         cairo_close_path(cr);
 
     } else {
@@ -307,7 +308,7 @@ int render_elements(cairo_t *cr, struct Element *e, struct Element *parent) {
     
     cairo_fill(cr);
 
-    c = e->style.border_color
+    c = e->style.border_color;
 
     cairo_set_source_rgba(cr, c.r / 255.0, c.g / 255.0, c.b / 255.0, c.a / 255.0);
 
