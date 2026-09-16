@@ -434,11 +434,20 @@ static void foreign_handle_closed(void *data, struct zwlr_foreign_toplevel_handl
     }
 }
 
+//stub :(
+static void foreign_handle_output_enter(void *data, struct zwlr_foreign_toplevel_handle_v1 *handle, struct wl_output *output) {}
+static void foreign_handle_output_leave(void *data, struct zwlr_foreign_toplevel_handle_v1 *handle, struct wl_output *output) {}
+static void foreign_handle_state(void *data, struct zwlr_foreign_toplevel_handle_v1 *handle, struct wl_array *value) {}
+
+
 static const struct zwlr_foreign_toplevel_handle_v1_listener zwlr_foreign_toplevel_handle_v1_listener = {
     .title = foreign_handle_title,
     .app_id = foreign_handle_appid,
     .done = foreign_handle_done,
-    .closed = foreign_handle_closed
+    .closed = foreign_handle_closed,
+    .output_enter = foreign_handle_output_enter,
+    .output_leave = foreign_handle_output_leave,
+    .state = foreign_handle_state
 };
 
 static void foreign_toplevel_handle_toplevel(void *data,
@@ -453,6 +462,9 @@ static void foreign_toplevel_handle_toplevel(void *data,
         sft->window = d->window;
         sft->data = d->window;
         zwlr_foreign_toplevel_handle_v1_add_listener(toplevel, sft->handle_listener, sft);
+        printf("strandwl: new foreign toplevel handle\n");
+
+        d->window->listener->on_new_toplevel(sft->data, sft);
     }
 
 
@@ -650,8 +662,12 @@ void strandwl_run_window(struct strandwl_window *window, struct strandwl_display
 
 
     if (display->ftm_available && window->listener && window->listener->on_new_toplevel) {
+        printf("strandwl: binding FTM manager\n");
         display->foreign_toplevel_manager = wl_registry_bind(display->registry, display->ftm_id, &zwlr_foreign_toplevel_manager_v1_interface, 1);
         zwlr_foreign_toplevel_manager_v1_add_listener(display->foreign_toplevel_manager, &zwlr_foreign_toplevel_manager_v1_listener, display);
+    } else {
+        printf("strandwl: FTM bind skipped (ftm_available=%d, on_new_toplevel=%p)\n",
+               display->ftm_available, (void*)window->listener->on_new_toplevel);
     }
 
     //wl_surface_damage(window->)
