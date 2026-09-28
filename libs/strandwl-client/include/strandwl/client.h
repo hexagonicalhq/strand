@@ -28,14 +28,17 @@ struct format {
 };
 
 struct strandwl_foreign_toplevel {
+    struct strandwl_window *window; // Link back to window to access user callbacks!
     char *title;
     char *app_id;
     struct zwlr_foreign_toplevel_handle_v1 *handle;
+    struct zwlr_foreign_toplevel_handle_v1_listener *handle_listener;
     bool closed;
+    void *data;
 };
 
 struct strandwl_listener {
-    void (*draw)(struct strandwl_buffer *buffer, int width, int height);
+    void (*draw)(void *data, struct strandwl_buffer *buffer, int width, int height);
 
     // FTM callbacks
     void (*on_new_toplevel)(void *data, struct strandwl_foreign_toplevel *toplevel);

@@ -9,6 +9,10 @@
 #include <stdbool.h>
 #include <cairo.h>
 #include <pango/pango.h>
+#include <pango/pangoft2.h>
+#include <pango/pangocairo.h>
+
+#include <wayland-client.h>
 
 
 enum LayoutMode {
@@ -40,6 +44,14 @@ struct StrandUI {
     PangoContext *pango;
     float scale;
     struct Element *root;
+    PangoFontMap *fontmap;
+    const struct wl_pointer_listener pointer_listener;
+    const struct wl_keyboard_listener keyboard_listener;
+
+    uint32_t button_action;
+    int mouse_x, mouse_y;
+
+    bool reset_states;
 };
 
 struct Element {
@@ -63,9 +75,16 @@ struct Element {
         int font_size;
     } style;
     void *toplevel_element;
+    struct StrandUI *sui;
+
+    struct {
+        bool hovered;
+    } states;
 
     // handlers
-    void (*on_click)(int *mouse_x, int *mouse_y)
+    void (*on_click)(int *mouse_x, int *mouse_y);
+    void (*on_hover_enter)(int *mouse_x, int *mouse_y);
+    void (*on_hover_leave)(int *mouse_x, int *mouse_y);
 };
 
 struct Text {
@@ -77,7 +96,7 @@ struct Text {
 struct Image {
     struct Element *element;
     char *alt;
-    char *spritesheet; // sprite sheet ID
+    char *spritesheet; // sprite sheet path
     int sprite_x, sprite_y, sprite_w, sprite_h;
     enum ImageFillMode *fillmode;
 };

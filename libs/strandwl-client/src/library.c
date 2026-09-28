@@ -52,10 +52,16 @@ struct strandwl_display {
     bool has_format;
     struct strandwl_window *window;
 
+    void *user_data;
+
     bool ftm_available;
     uint32_t ftm_id;
 
     struct zwlr_foreign_toplevel_manager_v1 *foreign_toplevel_manager;
+
+
+    const struct wl_pointer_listener pointer_listener;
+    const struct wl_keyboard_listener keyboard_listener;
 };
 struct strandwl_buffer {
     struct strandwl_window *window;
@@ -79,7 +85,7 @@ struct strandwl_foreign_toplevel {
 };
 
 struct strandwl_listener {
-    void (*draw)(struct strandwl_buffer *buffer, int width, int height);
+    void (*draw)(void *data, struct strandwl_buffer *buffer, int width, int height);
 
     // FTM callbacks
     void (*on_new_toplevel)(void *data, struct strandwl_foreign_toplevel *toplevel);
@@ -117,6 +123,7 @@ struct strandwl_window {
     char *title;
     struct zwlr_foreign_toplevel_handle_v1_listener *foreign_toplevel_handle_listener;
     const struct strandwl_listener *listener;
+
 };
 
 
@@ -253,9 +260,9 @@ static struct strandwl_buffer * window_next_buffer(struct strandwl_window *windo
     return buffer;
 }
 
-void strandwl_register_listener(void *data, const struct strandwl_listener *listener) {
-    struct strandwl_window *window = data;
+void strandwl_register_listener(struct strandwl_window *window, const struct strandwl_listener *listener, void *user_data) {
     window->listener = listener;
+    window->display->user_data = user_data;
 }
 
 
@@ -273,7 +280,27 @@ struct wl_shm_listener shm_listener = {
 };
 
 static const struct wl_callback_listener frame_listener = {
-    redraw
+    redraw,
+
+};
+
+
+static void seat_capabilities(void *data, struct wl_seat *seat, uint32_t caps) {
+    struct strandwl_display *d = data;
+
+    if ((caps & WL_SEAT_CAPABILITY_POINTER) && (d->pointer_listener.enter != NULL)) {
+        struct wl_pointer *pointer = wl_seat_get_pointer(seat);
+        wl_pointer_add_listener(pointer, &d->pointer_listener, data);
+    }
+    if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && (d->keyboard_listener.enter != NULL)) {
+        struct wl_keyboard *wl_keyboard = wl_seat_get_keyboard(seat);
+        wl_keyboard_add_listener(wl_keyboard, &d->keyboard_listener, data);
+    }
+}
+
+
+static const struct wl_seat_listener seat_listener = {
+    .capabilities = seat_capabilities
 };
 
 static void redraw(void *data, struct wl_callback *callback, uint32_t time) {
@@ -291,12 +318,11 @@ static void redraw(void *data, struct wl_callback *callback, uint32_t time) {
     }
 
     if (window && window->listener && window->listener->draw) {
-        window->listener->draw(buffer, window->width, window->height);
+        window->listener->draw(window->display->user_data, buffer, window->width, window->height);
     }
 
-    wl_surface_attach(window->surface, buffer->buffer, 0,0);
-    wl_surface_damage(window->surface,
-          20, 20, window->width - 40, window->height - 40);
+    wl_surface_attach(window->surface, buffer->buffer, 0, 0);
+    wl_surface_damage(window->surface, 0, 0, window->width, window->height);
 
 
     if (callback) {
@@ -354,6 +380,8 @@ static void handle_xdg_toplevel_close(void *data, struct xdg_toplevel *xdg_tople
 static const struct xdg_toplevel_listener xdg_toplevel_listener = {
     handle_xdg_toplevel_configure,
     handle_xdg_toplevel_close,
+
+
 };
 
 static void handle_xdg_surface_configure(void *data, struct xdg_surface *surface, uint32_t serial) {
@@ -366,7 +394,7 @@ static void handle_xdg_surface_configure(void *data, struct xdg_surface *surface
 }
 
 static const struct xdg_surface_listener xdg_surface_listener = {
-    handle_xdg_surface_configure,
+    handle_xdg_surface_configure
 };
 
 static void xdg_wm_base_ping(void *data, struct xdg_wm_base *shell, uint32_t serial) {
@@ -460,11 +488,11 @@ static void foreign_toplevel_handle_toplevel(void *data,
         sft->handle = toplevel;
         sft->handle_listener = &zwlr_foreign_toplevel_handle_v1_listener;
         sft->window = d->window;
-        sft->data = d->window;
+        sft->data = d->user_data;
         zwlr_foreign_toplevel_handle_v1_add_listener(toplevel, sft->handle_listener, sft);
         printf("strandwl: new foreign toplevel handle\n");
 
-        d->window->listener->on_new_toplevel(sft->data, sft);
+        d->window->listener->on_new_toplevel(d->user_data, sft);
     }
 
 
@@ -484,6 +512,7 @@ static void registry_handle_global(void *data, struct wl_registry *registry, uin
         xdg_wm_base_add_listener(d->wm_base, &xdg_wm_base_listener, d);
     } else if (strcmp(interface, wl_seat_interface.name) == 0) {
         d->seat = wl_registry_bind(registry, id, &wl_seat_interface, 1);
+        wl_seat_add_listener(d->seat, &seat_listener, d);
     } else if (strcmp(interface, wl_shm_interface.name) == 0) {
         d->shm = wl_registry_bind(registry, id, &wl_shm_interface, 1);
         wl_shm_add_listener(d->shm, &shm_listener, d);

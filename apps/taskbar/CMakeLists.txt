@@ -12,10 +12,12 @@ find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(STRANDWL_CLIENT REQUIRED IMPORTED_TARGET libstrandwl-client)
 pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET cairo)
+pkg_check_modules(GLIB REQUIRED IMPORTED_TARGET glib-2.0)
 
 add_executable(taskbar main.c)
 
 target_link_libraries(taskbar PRIVATE PkgConfig::STRANDWL_CLIENT)
 target_link_libraries(taskbar PRIVATE PkgConfig::CAIRO)
+target_link_libraries(taskbar PRIVATE PkgConfig::GLIB)
 
 target_include_directories(taskbar SYSTEM PRIVATE ${STRANDWL_CLIENT_INCLUDE_DIRS})

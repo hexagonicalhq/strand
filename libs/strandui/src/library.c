@@ -9,6 +9,7 @@
 
 
 
+
 void destroy_element(struct Element *e) {
 
     for (int i=0; i<e->children_count; i++) {
@@ -33,6 +34,10 @@ int add_child(struct Element *e, struct Element *child) {
     e->children = children;
     e->children[e->children_count] = child;
     e->children_count++;
+
+    if (e->sui) {
+        child->sui = e->sui;
+    }
     return 1;
 }
 
@@ -79,6 +84,24 @@ static void measure_text(struct Text *t, PangoContext *ctx) {
 
 }
 
+struct StrandUI * create_strandui_ui(struct Element *root) {
+
+    struct StrandUI *s = malloc(sizeof(struct StrandUI));
+
+    s->root = root;
+
+    PangoContext *pctx = pango_context_new();
+    PangoFontMap *pfm = pango_cairo_font_map_new();
+
+    pango_context_set_font_map(pctx, pfm);
+
+    s->fontmap = pfm;
+    s->pango = pctx;
+    s->root->sui = s;
+
+    return s;
+
+}
 
 struct Element * create_element(float x, float y, int width, int height, enum SizingType width_mode, enum SizingType height_mode, enum LayoutMode layout_mode, struct Gap padding, struct Gap margin) {
     struct Element *e = malloc(sizeof(struct Element));
@@ -147,7 +170,8 @@ int calculate_size(struct Element *e) {
     switch (e->type) {
         case ElementType_TEXT: {
             struct Text *t = e->toplevel_element;
-            measure_text(t,);
+            measure_text(t, e->sui->pango);
+            break;
         } case ElementType_GENERIC: {
             if (e->width_type == FIXED && e->w) {
                 e->needs_sizing = false;
@@ -284,35 +308,89 @@ int calculate_layout(struct Element *e, struct Element *parent) {
     return 1;
 }
 
+int reset_element_states(struct Element *e, struct Element *parent) {
+    if (!e->sui->reset_states) {
+        return 0;
+    }
+
+    bool amIBeingHit = false;
+
+    if ((e->sui->mouse_x >= e->x && e->sui->mouse_x <= e->w) && (e->sui->mouse_y >= e->y && e->sui->mouse_y <= e->h)) {
+        amIBeingHit = true;
+    }
+
+}
+
+int calculate_tree(struct StrandUI *sui) {
+    if (!sui || !sui->root) {
+        return 0;
+    }
+
+    int calc_size = calculate_size(sui->root);
+    if (calc_size <= 0) {
+        return -1;
+    }
+
+    int calc_fill_size = calculate_fill_sizing(sui->root,NULL);
+    if (calc_fill_size <= 0) {
+        return -1;
+    }
+
+    int calc_layout = calculate_layout(sui->root, NULL);
+    if (calc_layout <= 0) {
+        return -1;
+    }
+
+    return 1;
+}
+
 int render_elements(cairo_t *cr, struct Element *e, struct Element *parent) {
     if (!e || !e->needs_render) {
         return 0;
     }
+    switch (e->type) {
+        case ElementType_GENERIC: {
+            struct Color c = e->style.background_color;
+            cairo_set_source_rgba(cr, c.r / 255.0, c.g / 255.0, c.b / 255.0, c.a / 255.0);
+            cairo_set_line_width(cr, e->style.border_width);
 
-    struct Color c = e->style.background_color;
-    cairo_set_source_rgba(cr, c.r / 255.0, c.g / 255.0, c.b / 255.0, c.a / 255.0);
-    cairo_set_line_width(cr, e->style.border_width);
+
+            if (e->style.border_radius) {
+                cairo_new_sub_path(cr);
+                cairo_arc(cr, e->x+e->style.border_radius, e->y+e->style.border_radius, e->style.border_radius, M_PI, 3*M_PI/2);
+                cairo_arc(cr, e->x + e->w - e->style.border_radius, e->y+e->style.border_radius, e->style.border_radius, 3*M_PI/2, 2*M_PI);
+                cairo_arc(cr, e->x + e->w - e->style.border_radius, e->y + e->w - e->style.border_radius, e->style.border_radius, 0, M_PI/2);
+                cairo_arc(cr, e->x + e->style.border_radius, e->y + e->w - e->style.border_radius, e->style.border_radius, M_PI/2, 3*M_PI/2);
+                cairo_close_path(cr);
+
+            } else {
+                cairo_rectangle(cr, e->x, e->y, e->w, e->h);
+            }
+
+            cairo_fill(cr);
+
+            c = e->style.border_color;
+
+            cairo_set_source_rgba(cr, c.r / 255.0, c.g / 255.0, c.b / 255.0, c.a / 255.0);
+
+            cairo_stroke(cr);
+            break;
+        }
+        case ElementType_TEXT: {
+            struct Text *t = e->toplevel_element;
+            if (!t || !t->layout) {
+                printf("Error: this shi sucks, nothing is defined to draw text, exiting  \n");
+                return -1;
+            }
 
 
-    if (e->style.border_radius) {
-        cairo_new_sub_path(cr);
-        cairo_arc(cr, e->x+e->style.border_radius, e->y+e->style.border_radius, e->style.border_radius, M_PI, 3*M_PI/2);
-        cairo_arc(cr, e->x + e->w - e->style.border_radius, e->y+e->style.border_radius, e->style.border_radius, 3*M_PI/2, 2*M_PI);
-        cairo_arc(cr, e->x + e->w - e->style.border_radius, e->y + e->w - e->style.border_radius, e->style.border_radius, 0, M_PI/2);
-        cairo_arc(cr, e->x + e->style.border_radius, e->y + e->w - e->style.border_radius, e->style.border_radius, M_PI/2, 3*M_PI/2);
-        cairo_close_path(cr);
+            struct Color c = e->style.text_color;
+            cairo_set_source_rgba(cr, c.r / 255.0, c.g / 255.0, c.b / 255.0, c.a / 255.0);
 
-    } else {
-        cairo_rectangle(cr, e->x, e->y, e->w, e->h);
+            cairo_move_to(cr, e->x, e->y);
+            pango_cairo_show_layout(cr, t->layout);
+        }
     }
-    
-    cairo_fill(cr);
-
-    c = e->style.border_color;
-
-    cairo_set_source_rgba(cr, c.r / 255.0, c.g / 255.0, c.b / 255.0, c.a / 255.0);
-
-    cairo_stroke(cr);
 
     for (int i=0; i<e->children_count; i++) {
         struct Element *child = e->children[i];
