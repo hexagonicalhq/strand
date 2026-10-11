@@ -158,6 +158,25 @@ struct tinywl_keyboard {
 	struct wl_listener destroy;
 };
 
+enum tinywl_decoration_tags {
+	DECO_TITLEBAR,
+	DECO_CLOSE,
+	DECO_MAXIMIZE,
+	DECO_EDGE_TOP,
+	DECO_EDGE_BOTTOM,
+	DECO_EDGE_LEFT,
+	DECO_EDGE_RIGHT,
+	DECO_EDGE_TOPLEFT,
+	DECO_EDGE_TOPRIGHT,
+	DECO_EDGE_BOTTOMLEFT,
+	DECO_EDGE_BOTTOMRIGHT,
+};
+
+struct tinywl_decoration_data {
+	struct tinywl_toplevel *toplevel;
+	enum tinywl_decoration_tags role;
+};
+
 static void begin_interactive(struct tinywl_toplevel *toplevel,
 		enum tinywl_cursor_mode mode, uint32_t edges);
 
@@ -403,7 +422,7 @@ static struct tinywl_toplevel *desktop_toplevel_at(
 	 * surface in the surface tree of a tinywl_toplevel. */
 	struct wlr_scene_node *node = wlr_scene_node_at(
 		&server->scene->tree.node, lx, ly, sx, sy);
-	if (node == NULL || node->type != WLR_SCENE_NODE_BUFFER) {
+	if (node == NULL) { // || node->type != WLR_SCENE_NODE_BUFFER
 		return NULL;
 	}
 
@@ -755,6 +774,8 @@ static void xdg_toplevel_map(struct wl_listener *listener, void *data) {
 
 	wl_list_insert(&toplevel->server->toplevels, &toplevel->link);
 
+	wlr_scene_node_set_position(&toplevel->scene_tree->node, 100, 100);
+
 	focus_toplevel(toplevel, toplevel->xdg_toplevel->base->surface);
 }
 
@@ -794,6 +815,7 @@ static void xdg_toplevel_commit(struct wl_listener *listener, void *data) {
 
 	wlr_scene_rect_set_size(toplevel->titlebar, geo.width + (border_thickness*2), titlebar_height);
 	wlr_scene_node_set_position(&toplevel->titlebar->node, -border_thickness, -titlebar_height);
+
 
 }
 
