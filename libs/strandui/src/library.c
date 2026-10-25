@@ -9,6 +9,35 @@
 
 
 
+static void wl_pointer_listener_enter(void* data, struct wl_pointer* wl_pointer, uint32_t serial, struct wl_surface* surface, wl_fixed_t surface_x, wl_fixed_t surface_y) {
+
+}
+
+static void wl_pointer_listener_motion(void *data, struct wl_pointer *pointer, uint32_t time, wl_fixed_t surface_x, wl_fixed_t surface_y) {
+    // Convert wl_fixed_t to double (or int)
+    double x = wl_fixed_to_double(surface_x);
+    double y = wl_fixed_to_double(surface_y);
+
+
+}
+
+static void noop(void *data) { (void)data; }
+
+const struct wl_pointer_listener wl_pointer_listener = {
+    .enter  = wl_pointer_listener_enter,
+    .leave  = (void *)noop,
+    .motion = (void *)noop,
+    .axis   = (void *)noop,
+    .axis_discrete             = (void *)noop,
+    .axis_relative_direction  = (void *)noop,
+    .axis_source              = (void *)noop,
+    .axis_stop                = (void *)noop,
+    .axis_value120            = (void *)noop,
+    .button                   = (void *)noop,
+    .frame                    = (void *)noop,
+    .warp                     = (void *)noop,
+};
+
 
 void destroy_element(struct Element *e) {
 
@@ -93,6 +122,10 @@ struct StrandUI * create_strandui_ui(struct Element *root) {
     PangoContext *pctx = pango_context_new();
     PangoFontMap *pfm = pango_cairo_font_map_new();
 
+    s->mouse_x = -1;
+    s->mouse_y = -1;
+
+    s->pointer_listener = &wl_pointer_listener;
     pango_context_set_font_map(pctx, pfm);
 
     s->fontmap = pfm;
@@ -315,9 +348,25 @@ int reset_element_states(struct Element *e, struct Element *parent) {
 
     bool amIBeingHit = false;
 
-    if ((e->sui->mouse_x >= e->x && e->sui->mouse_x <= e->w) && (e->sui->mouse_y >= e->y && e->sui->mouse_y <= e->h)) {
+    if ((e->sui->mouse_x >= e->x && e->sui->mouse_x <= (e->x + e->w)) && (e->sui->mouse_y >= e->y && e->sui->mouse_y <= (e->y + e->h))) {
         amIBeingHit = true;
     }
+
+    printf("x: %f, y: %f\n", e->sui->mouse_x, e->sui->mouse_y);
+
+    if (amIBeingHit == true) {
+        e->states.hovered = true;
+        e->style.background_color = random_color();
+    } else {
+        e->states.hovered = false;
+    }
+
+
+    for (int i=0; i<e->children_count; i++) {
+        struct Element *child = e->children[i];
+        reset_element_states(child, e);
+    }
+    return 1;
 
 }
 

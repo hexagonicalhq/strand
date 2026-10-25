@@ -4,6 +4,7 @@
 //
 
 #include <assert.h>
+#include <drm_fourcc.h>
 #include <getopt.h>
 #include <stdbool.h>
 #include <cairo.h>
@@ -126,8 +127,10 @@ struct tinywl_toplevel {
 	struct wl_listener set_title;
 	struct wl_listener set_app_id;
 
-	struct wlr_scene_rect *titlebar;
+	struct wlr_scene_buffer *titlebar;
 	struct wlr_scene_rect *border_bottom;
+	struct wlr_scene_rect *border_left;
+	struct wlr_scene_rect *border_right;
 };
 
 
@@ -416,51 +419,38 @@ static void seat_request_set_selection(struct wl_listener *listener, void *data)
 
 static struct tinywl_toplevel *desktop_toplevel_at(
 		struct tinywl_server *server, double lx, double ly,
-		struct wlr_surface **surface, double *sx, double *sy) {
+		struct wlr_surface **surface, double *sx, double *sy,
+		struct tinywl_decoration_data **deco_out) {
 	/* This returns the topmost node in the scene at the given layout coords.
 	 * We only care about surface nodes as we are specifically looking for a
 	 * surface in the surface tree of a tinywl_toplevel. */
 	struct wlr_scene_node *node = wlr_scene_node_at(
 		&server->scene->tree.node, lx, ly, sx, sy);
-	if (node == NULL) { // || node->type != WLR_SCENE_NODE_BUFFER
-		return NULL;
-	}
 
-	struct tinywl_toplevel *toplevel = node->data;
-	if (toplevel == NULL) {
-		return NULL;
-	}
 
-	if (node->type == WLR_SCENE_NODE_RECT) {
-		struct wlr_scene_tree *tree = node->parent;
-		while (tree != NULL && tree->node.data == NULL) {
-			tree = tree->node.parent;
-		}
-		if (tree == NULL) {
-			return NULL;
-		}
-		struct tinywl_toplevel *toplevel = tree->node.data;
-		if (toplevel && node == &toplevel->titlebar->node) {
-			*surface = NULL;
-			return toplevel;
+	if (node == NULL) return NULL;
+
+	if (node->type == WLR_SCENE_NODE_BUFFER) {
+		struct wlr_scene_buffer *buf = wlr_scene_buffer_from_node(node);
+		struct wlr_scene_surface *ss = wlr_scene_surface_try_from_buffer(buf);
+		if (ss) {
+			/* client surface: walk up to the tagged toplevel tree as before */
+			*surface = ss->surface;
+			struct wlr_scene_tree *tree = node->parent;
+			while (tree != NULL && tree->node.data == NULL) tree = tree->node.parent;
+			if (tree == NULL) return NULL;   /* layer-shell etc. */
+			return tree->node.data;
 		}
 	}
 
-	struct wlr_scene_buffer *scene_buffer = wlr_scene_buffer_from_node(node);
-	struct wlr_scene_surface *scene_surface =
-		wlr_scene_surface_try_from_buffer(scene_buffer);
-	if (!scene_surface) {
-		return NULL;
+	/* not a client surface — one of ours? */
+	if (node->data != NULL) {
+		struct tinywl_decoration_data *tag = node->data;
+		*surface = NULL;
+		if (deco_out) *deco_out = tag;
+		return tag->toplevel;
 	}
-
-	*surface = scene_surface->surface;
-	/* Find the node corresponding to the tinywl_toplevel at the root of this
-	 * surface tree, it is the only one for which we set the data field. */
-	struct wlr_scene_tree *tree = node->parent;
-	while (tree != NULL && tree->node.data == NULL) {
-		tree = tree->node.parent;
-	}
-	return tree->node.data;
+	return NULL;
 }
 
 static void reset_cursor_mode(struct tinywl_server *server) {
@@ -544,7 +534,7 @@ static void process_cursor_motion(struct tinywl_server *server, uint32_t time) {
 	struct wlr_seat *seat = server->seat;
 	struct wlr_surface *surface = NULL;
 	struct tinywl_toplevel *toplevel = desktop_toplevel_at(server,
-			server->cursor->x, server->cursor->y, &surface, &sx, &sy);
+			server->cursor->x, server->cursor->y, &surface, &sx, &sy, NULL);
 	if (!toplevel) {
 		/* If there's no toplevel under the cursor, set the cursor image to a
 		 * default. This is what makes the cursor image appear when you move it
@@ -612,8 +602,18 @@ static void server_cursor_button(struct wl_listener *listener, void *data) {
 	struct wlr_pointer_button_event *event = data;
 	double sx, sy;
 	struct wlr_surface *surface = NULL;
+	struct tinywl_decoration_data *deco = NULL;
 	struct tinywl_toplevel *toplevel = desktop_toplevel_at(server,
-			server->cursor->x, server->cursor->y, &surface, &sx, &sy);
+			server->cursor->x, server->cursor->y, &surface, &sx, &sy, &deco);
+
+	if (deco) {
+		switch (deco->role) {
+			case DECO_TITLEBAR: {
+				focus_toplevel(toplevel, toplevel->xdg_toplevel->base->surface);
+				begin_interactive(toplevel, TINYWL_CURSOR_MOVE, 0);
+			}
+		}
+	}
 
 	if (event->state == WL_POINTER_BUTTON_STATE_RELEASED) {
 		/* If you released any buttons, we exit interactive move/resize mode. */
@@ -807,14 +807,62 @@ static void xdg_toplevel_commit(struct wl_listener *listener, void *data) {
 		return;
 	}
 
-	int titlebar_height = 20;
+	int titlebar_height = 24;
 	int border_thickness = 2;
+	int border_radius = 4;
+	int padding = 1;
 
 	struct wlr_box geo;
 	wlr_xdg_surface_get_geometry(toplevel->xdg_toplevel->base, &geo);
 
-	wlr_scene_rect_set_size(toplevel->titlebar, geo.width + (border_thickness*2), titlebar_height);
-	wlr_scene_node_set_position(&toplevel->titlebar->node, -border_thickness, -titlebar_height);
+	cairo_surface_t *cs = cairo_image_surface_create(
+	CAIRO_FORMAT_ARGB32, geo.width+(2*border_thickness), titlebar_height);
+	cairo_t *cr = cairo_create(cs);
+
+	cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+	cairo_set_source_rgba(cr, 0, 0, 0, 0);
+	cairo_paint(cr);
+
+	cairo_set_source_rgba(cr, 1,1,1,1);
+	cairo_new_sub_path(cr);
+	cairo_arc(cr, border_radius+padding, border_radius+padding, border_radius, M_PI, 3*M_PI/2);
+	cairo_arc(cr, geo.width - (border_radius+padding)+(2*border_thickness), border_radius+padding, border_radius, 3*M_PI/2, 2*M_PI);
+	cairo_arc(cr, geo.width - (border_radius+padding)+(2*border_thickness), titlebar_height - (border_radius+padding), border_radius, 0, M_PI/2);
+	cairo_arc(cr, border_radius+padding, titlebar_height - (border_radius+padding), border_radius, M_PI/2, M_PI);
+	cairo_close_path(cr);
+	cairo_fill_preserve(cr);
+
+	cairo_set_source_rgba(cr, 0.878, 0.878, 0.878, 1.0);
+
+	cairo_set_line_width(cr, 2.0);
+	cairo_stroke(cr);
+
+	cairo_surface_flush(cs);
+	unsigned char *cdata = cairo_image_surface_get_data(cs);
+	int cstride = cairo_image_surface_get_stride(cs);
+
+	struct wlr_drm_format fmt = { .format = DRM_FORMAT_ARGB8888 };
+	struct wlr_buffer *buf = wlr_allocator_create_buffer(
+		toplevel->server->allocator, geo.width+(2*border_thickness), titlebar_height, &fmt);
+
+	void *dst; uint32_t dfmt; size_t dstride;
+	wlr_buffer_begin_data_ptr_access(buf, WLR_BUFFER_DATA_PTR_ACCESS_WRITE,
+		&dst, &dfmt, &dstride);
+	for (int y = 0; y < titlebar_height; y++) {
+		memcpy((char *)dst + y * dstride,
+			   (char *)cdata + y * cstride,
+			   (size_t)(geo.width+(2*border_thickness)) * 4);
+	}
+	wlr_buffer_end_data_ptr_access(buf);
+
+	cairo_destroy(cr);
+	cairo_surface_destroy(cs);
+
+	wlr_scene_buffer_set_buffer(toplevel->titlebar, buf);
+	wlr_scene_node_set_position(&toplevel->titlebar->node,
+		-border_thickness, -titlebar_height);
+
+	wlr_buffer_drop(buf);
 
 
 }
@@ -850,11 +898,12 @@ static void begin_interactive(struct tinywl_toplevel *toplevel,
 	struct tinywl_server *server = toplevel->server;
 	struct wlr_surface *focused_surface =
 		server->seat->pointer_state.focused_surface;
-	if (toplevel->xdg_toplevel->base->surface !=
+	if (focused_surface != NULL &&
+			toplevel->xdg_toplevel->base->surface !=
 			wlr_surface_get_root_surface(focused_surface)) {
 		/* Deny move/resize requests from unfocused clients. */
 		return;
-	}
+			}
 	server->grabbed_toplevel = toplevel;
 	server->cursor_mode = mode;
 
@@ -1078,19 +1127,22 @@ static void handle_xdg_toplevel_decoration(struct wl_listener *listener, void *d
 		wlr_log(WLR_INFO, "registering decorations!");
 		toplevel->decoration_tree = wlr_scene_tree_create(toplevel->scene_tree);
 
-		float titlebar_color[4] = {0.2f, 0.2f, 0.2f, 1.0f};
-		float border_color[4]   = {0.1f, 0.1f, 0.1f, 1.0f};
+		float border_color[4]   = {1.0f, 0.1f, 0.1f, 1.0f};
 
 		// Create the scene rect nodes
-		toplevel->titlebar = wlr_scene_rect_create(
-			toplevel->decoration_tree, 0, 0, titlebar_color
-		);
+		toplevel->titlebar = wlr_scene_buffer_create(toplevel->decoration_tree, NULL);
 		toplevel->border_bottom = wlr_scene_rect_create(
 			toplevel->decoration_tree, 0, 0, border_color
 		);
+		toplevel->border_left = wlr_scene_rect_create(toplevel->decoration_tree, 0, 0, border_color);
+		toplevel->border_right = wlr_scene_rect_create(toplevel->decoration_tree, 0, 0, border_color);
+
+		struct tinywl_decoration_data *tag = calloc(1, sizeof(*tag));
+		tag->toplevel = toplevel;
+		tag->role = DECO_TITLEBAR;
+		toplevel->titlebar->node.data = tag;
 	}
 
-	// Hook up destroy listener to clean up references when decoration is freed
 	toplevel->decoration_destroy.notify = handle_decoration_destroy;
 	wl_signal_add(&decoration->events.destroy, &toplevel->decoration_destroy);
 }

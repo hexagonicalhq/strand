@@ -45,8 +45,8 @@ struct StrandUI {
     float scale;
     struct Element *root;
     PangoFontMap *fontmap;
-    const struct wl_pointer_listener pointer_listener;
-    const struct wl_keyboard_listener keyboard_listener;
+    const struct wl_pointer_listener *pointer_listener;
+    const struct wl_keyboard_listener *keyboard_listener;
 
     uint32_t button_action;
     int mouse_x, mouse_y;
@@ -79,6 +79,7 @@ struct Element {
 
     struct {
         bool hovered;
+        bool focused;
     } states;
 
     // handlers

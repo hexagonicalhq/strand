@@ -60,8 +60,8 @@ struct strandwl_display {
     struct zwlr_foreign_toplevel_manager_v1 *foreign_toplevel_manager;
 
 
-    const struct wl_pointer_listener pointer_listener;
-    const struct wl_keyboard_listener keyboard_listener;
+    const struct wl_pointer_listener *pointer_listener;
+    const struct wl_keyboard_listener *keyboard_listener;
 };
 struct strandwl_buffer {
     struct strandwl_window *window;
@@ -288,13 +288,13 @@ static const struct wl_callback_listener frame_listener = {
 static void seat_capabilities(void *data, struct wl_seat *seat, uint32_t caps) {
     struct strandwl_display *d = data;
 
-    if ((caps & WL_SEAT_CAPABILITY_POINTER) && (d->pointer_listener.enter != NULL)) {
+    if ((caps & WL_SEAT_CAPABILITY_POINTER) && (d->pointer_listener != NULL)) {
         struct wl_pointer *pointer = wl_seat_get_pointer(seat);
-        wl_pointer_add_listener(pointer, &d->pointer_listener, data);
+        wl_pointer_add_listener(pointer, d->pointer_listener, d->user_data);
     }
-    if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && (d->keyboard_listener.enter != NULL)) {
+    if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && (d->keyboard_listener != NULL)) {
         struct wl_keyboard *wl_keyboard = wl_seat_get_keyboard(seat);
-        wl_keyboard_add_listener(wl_keyboard, &d->keyboard_listener, data);
+        wl_keyboard_add_listener(wl_keyboard, d->keyboard_listener, d->user_data);
     }
 }
 
@@ -644,13 +644,20 @@ struct strandwl_window * strandwl_create_layer_shell(struct strandwl_display *di
 }
 
 
-struct strandwl_display * strandwl_create_display(const struct format *format, bool paint_format) {
+struct strandwl_display * strandwl_create_display(const struct format *format, bool paint_format, struct wl_pointer_listener *pointer_listener) {
     struct strandwl_display *display;
     display = calloc(1, sizeof *display);
     if (display == NULL) {
         fprintf(stderr, "failed to allocate memory for display\n");
         exit(1);
     }
+
+    if (pointer_listener != NULL) {
+        display->pointer_listener = pointer_listener;
+    }
+
+
+
     display->display = wl_display_connect(NULL);
     if (display->display == NULL) {
         fprintf(stderr, "failed to connect to display\n");

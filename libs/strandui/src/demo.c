@@ -34,6 +34,9 @@ void draw(void *data, struct strandwl_buffer *buffer, int width, int height) {
     cairo_surface_t *surface = cairo_image_surface_create_for_data((unsigned char*)buffer->shm_data, CAIRO_FORMAT_ARGB32, width, height, stride);
     cairo_t *cr = cairo_create(surface);
 
+    sui->reset_states = true;
+    reset_element_states(sui->root, NULL);
+
     render_elements(cr, sui->root, NULL);
 
     draw_image(cr,32, 16, 240, 32, "strand_logomark.png");
@@ -51,17 +54,18 @@ const struct strandwl_listener sw_listener = {
 void main() {
 
     int width = 510;
-    int height = 165;
+    int height = 200; //165 before
 
     struct Element *root = create_element(0,0,width,height, FIXED, FIXED,LAYOUT_OPTION_COL,(struct Gap){16,16,32,4}, (struct Gap){0,0,0,0});
     root->style.background_color = (struct Color){255,255,255,255};
     struct StrandUI *sui = create_strandui_ui(root);
-    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 500, 300);
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
     //calculate + define tree
     struct Element *e1 = create_element(0,0, 240, 32, FIXED, FIXED, LAYOUT_OPTION_COL,(struct Gap){4,4,4,4}, (struct Gap){0,24,0,0});
-    struct Text *t1 = create_text("Strand OS \nVersion -.-.- (Build -)\n© Hexagonical. AGPL-3",sui->pango);
+    struct Text *t1 = create_text("Strand OS \nVersion -.-.- (Build -)\n© Jan Koch. AGPL-3",sui->pango);
     t1->element->style.text_color = (struct Color){0,0,0,255};
     t1->element->style.font_string = "Poppins";
+
 
 
 
@@ -70,8 +74,9 @@ void main() {
 
     calculate_tree(sui);
 
-    struct strandwl_display *display = strandwl_create_display(&shm_formats[0], true);
+    struct strandwl_display *display = strandwl_create_display(&shm_formats[0], true, sui->pointer_listener);
     struct strandwl_window *window = strandwl_create_window(display, width, height, "cool window", "strand.ui.demo");
+
 
 
     strandwl_register_listener(window, &sw_listener, sui);

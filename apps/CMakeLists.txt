@@ -1,1 +1,3 @@
 add_subdirectory(taskbar)
+add_subdirectory(startmenu)
+add_subdirectory(backdrop)

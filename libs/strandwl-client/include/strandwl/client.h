@@ -55,7 +55,7 @@ extern struct wl_shm_listener shm_listener;
 void strandwl_register_listener(struct strandwl_window *window, const struct strandwl_listener *listener, void *user_data);
 struct strandwl_window *strandwl_create_window(struct strandwl_display *display, int width, int height, const char *title, const char *app_id);
 int os_create_anonymous_file(off_t size);
-struct strandwl_display * strandwl_create_display(const struct format *format, bool paint_format);
+struct strandwl_display * strandwl_create_display(const struct format *format, bool paint_format, struct wl_pointer_listener *pointer_listener);
 void strandwl_run_window(struct strandwl_window *window, struct strandwl_display *display);
 struct strandwl_window * strandwl_create_layer_shell(struct strandwl_display *display, int width, int height, char *identifier, enum zwlr_layer_shell_v1_layer layer, uint32_t anchor );
 
