@@ -13,6 +13,7 @@
 #include <pango/pango.h>
 #include <pango/pangoft2.h>
 #include <pango/pangocairo.h>
+#include <time.h>
 
 
 struct hex_color {
@@ -226,7 +227,15 @@ void draw(void *data, struct strandwl_buffer *buffer, int width, int height) {
     cairo_set_source_rgb(cr, 0, 0, 0);
     cairo_move_to(cr, width - 70, 8);
 
-    pango_layout_set_text(taskbar->timedate_layout, "18:10\n25 Oct 2026", -1);
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+    char textBuffer[500];
+
+    strftime(textBuffer, sizeof(textBuffer), "%H:%M\n%d %b %Y", t);
+
+
+
+    pango_layout_set_text(taskbar->timedate_layout, textBuffer, -1);
 
     pango_cairo_show_layout(cr, taskbar->timedate_layout);
 
