@@ -26,8 +26,7 @@ struct hex_color {
 
 
 struct strand_taskbar {
-    struct strandwl_foreign_toplevel **foreign_toplevels;
-    int toplevel_count;
+    GArray *foreign_toplevels;
     PangoContext *pango_context;
     PangoLayout *timedate_layout;
 };
@@ -241,9 +240,9 @@ void draw(void *data, struct strandwl_buffer *buffer, int width, int height) {
 
     double cursor_x = (16+(18/2)+28);
     to_hex(0x000000, &color);
-    for (int i = 0; i < taskbar->toplevel_count; i++) {
-        struct strandwl_foreign_toplevel *sft = taskbar->foreign_toplevels[i];
-        struct additional_ftm_data *additional_ftm_data = sft->data;
+    for (int i = 0; i < taskbar->foreign_toplevels->len; i++) {
+        struct additional_ftm_data *additional_ftm_data = g_array_index(taskbar->foreign_toplevels, struct additional_ftm_data *, i) ;
+
 
 
 
@@ -267,20 +266,7 @@ void handle_new_toplevel(void *data, struct strandwl_foreign_toplevel *sft) {
 
     additional_ftm_data->stb = taskbar;
 
-    int new_count = taskbar->toplevel_count + 1;
-
-    struct strandwl_foreign_toplevel **new_list = realloc(
-        taskbar->foreign_toplevels,
-        sizeof(struct strandwl_foreign_toplevel *) * new_count
-    );
-
-    if (!new_list) {
-        return;
-    }
-
-    taskbar->foreign_toplevels = new_list;
-    taskbar->foreign_toplevels[taskbar->toplevel_count] = sft;
-    taskbar->toplevel_count = new_count;
+    g_array_append_vals(taskbar->foreign_toplevels, &additional_ftm_data,1);
 }
 
 void handle_appid_toplevel(void *data, struct strandwl_foreign_toplevel *sft, const char *new_app_id) {
@@ -313,14 +299,29 @@ void handle_appid_toplevel(void *data, struct strandwl_foreign_toplevel *sft, co
 
 
 void handle_closed_toplevel(void *data, struct strandwl_foreign_toplevel *sft) {
-    struct strand_taskbar *taskbar = data;
-    printf("handle_closed_toplevel\n");
-    taskbar->toplevel_count -= 1;
+    struct additional_ftm_data *add = data;
+    struct strand_taskbar *taskbar = add->stb;
+
+    guint found_index = 0;
+    gboolean found = FALSE;
+
+    for (guint i = 0; i < taskbar->foreign_toplevels->len; i++) {
+        struct additional_ftm_data *item =
+            g_array_index(taskbar->foreign_toplevels, struct additional_ftm_data *, i);
+        if (item == add) {           // == sft->data, same thing
+            found_index = i;
+            found = TRUE;
+            break;
+        }
+    }
+
+    if (found) {
+        g_array_remove_index(taskbar->foreign_toplevels, found_index);
+    }
+
     free(sft->data);
-
-
+    sft->data = NULL;
 }
-
 static const struct strandwl_listener listener = {
     .draw = draw,
     .on_new_toplevel = handle_new_toplevel,
@@ -330,9 +331,10 @@ static const struct strandwl_listener listener = {
 
 int main(void) {
     printf("Hello i am a very stupid taskbar that refuses to work >:) \n");
-    struct strand_taskbar *t = malloc(sizeof(struct strand_taskbar));
-    t->toplevel_count = 0;
-    t->foreign_toplevels = malloc(sizeof(struct strandwl_foreign_toplevel *));
+    struct strand_taskbar *t = calloc(1, sizeof(struct strand_taskbar));
+
+    t->foreign_toplevels = g_array_new(false, false, sizeof(struct additional_ftm_data *));
+
 
     struct strandwl_display *display = strandwl_create_display(&shm_formats[0], true, &wl_pointer_listener);
     struct strandwl_window *window = strandwl_create_layer_shell(display, 1, 40, "org.hexagonical.strand.taskbar", ZWLR_LAYER_SHELL_V1_LAYER_TOP, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
