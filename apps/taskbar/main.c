@@ -336,7 +336,7 @@ int main(void) {
     t->foreign_toplevels = g_array_new(false, false, sizeof(struct additional_ftm_data *));
 
 
-    struct strandwl_display *display = strandwl_create_display(&shm_formats[0], true, &wl_pointer_listener);
+    struct strandwl_display *display = strandwl_create_display(&shm_formats[0], true, &wl_pointer_listener, t);
     struct strandwl_window *window = strandwl_create_layer_shell(display, 1, 40, "org.hexagonical.strand.taskbar", ZWLR_LAYER_SHELL_V1_LAYER_TOP, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
     strandwl_register_listener(window, &listener, t);
     printf("register\n");
