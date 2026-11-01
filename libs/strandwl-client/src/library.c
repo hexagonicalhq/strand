@@ -644,7 +644,7 @@ struct strandwl_window * strandwl_create_layer_shell(struct strandwl_display *di
 }
 
 
-struct strandwl_display * strandwl_create_display(const struct format *format, bool paint_format, struct wl_pointer_listener *pointer_listener) {
+struct strandwl_display * strandwl_create_display(const struct format *format, bool paint_format, struct wl_pointer_listener *pointer_listener, void *user_data) {
     struct strandwl_display *display;
     display = calloc(1, sizeof *display);
     if (display == NULL) {
@@ -665,6 +665,7 @@ struct strandwl_display * strandwl_create_display(const struct format *format, b
 
     display->format = format;
     display->has_format = false;
+    display->user_data = user_data;
     display->registry = wl_display_get_registry(display->display);
     wl_registry_add_listener(display->registry, &registry_listener, display);
     wl_display_roundtrip(display->display);
