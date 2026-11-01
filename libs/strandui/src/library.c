@@ -10,15 +10,28 @@
 
 
 static void wl_pointer_listener_enter(void* data, struct wl_pointer* wl_pointer, uint32_t serial, struct wl_surface* surface, wl_fixed_t surface_x, wl_fixed_t surface_y) {
+    printf("wl_pointer_listener_enter\n");
+}
 
+static void wl_pointer_listener_leave(void *data, struct wl_pointer *pointer, uint32_t serial, struct wl_surface *surface) {
+    struct StrandUI *sui = data;
+    printf("wl_pointer_listener_leave\n");
+
+    sui->mouse_x = -1;
+    sui->mouse_y = -1;
 }
 
 static void wl_pointer_listener_motion(void *data, struct wl_pointer *pointer, uint32_t time, wl_fixed_t surface_x, wl_fixed_t surface_y) {
-    // Convert wl_fixed_t to double (or int)
+
+    struct StrandUI *sui = data;
+
     double x = wl_fixed_to_double(surface_x);
     double y = wl_fixed_to_double(surface_y);
 
+    //printf("x = %f, y = %f\n", x, y);
 
+    sui->mouse_x = x;
+    sui->mouse_y = y;
 }
 
 static void noop(void *data) { (void)data; }
