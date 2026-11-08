@@ -10,6 +10,9 @@
 
 <hr>
 
+> [!NOTE]
+> Strand is still VERY early in development. please dont expect a stable release anytime soon. thank you for your undersanding :>
+
 <table>
   <tr>
     <td align="center">
