@@ -1,10 +1,8 @@
 <img src="divider.png" style="border-radius: 4px">
 
-<h1 style="text-align: center; font-size: xxx-large; margin-top: 0">StrandOS</h1>
+<h1 align="center">StrandOS</h1>
 
-<hr>
-
-<div style="text-align: center">
+<div align="center">
 
 [![Figma](https://img.shields.io/badge/Figma-F24E1E?logo=figma&logoColor=white)](#) [![C++](https://img.shields.io/badge/C++-%2300599C.svg?logo=c%2B%2B&logoColor=white)](#) [![C](https://img.shields.io/badge/C-00599C?logo=c&logoColor=white)](#) ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black) ![CMake](https://img.shields.io/badge/CMake-%23008FBA.svg?logo=cmake&logoColor=white) ![Hackatime Badge](https://hackatime-badge.hackclub.com/U087PR1B2HX/strandos?label=Time%20spent%20not%20outside&color=darkgreen)
 
